@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>100 коробок — синхронизация с Notion</title>
+  <style>
+    :root{
+      --bg:#0b0d12; --panel:#111522; --panel2:#0f1320;
+      --text:#e9ecf4; --muted:#a9b2c7; --line:#232a3d;
+      --good:#35d07f; --cell:12px; --radius:14px;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background: radial-gradient(1200px 700px at 20% -10%, rgba(122,162,255,.18), transparent 50%),
+                  radial-gradient(900px 600px at 90% 10%, rgba(53,208,127,.10), transparent 55%),
+                  var(--bg);
+      color:var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+    .wrap{max-width:980px;margin:18px auto;padding:0 14px 18px}
+    .card{background: linear-gradient(180deg, rgba(255,255,255,.03), transparent 30%), var(--panel);
+      border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+    .top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;
+      padding:16px;border-bottom:1px solid var(--line);background: rgba(255,255,255,.015);}
+    h1{margin:0;font-size:16px;font-weight:800}
+    .sub{margin-top:6px;color:var(--muted);font-size:12px;line-height:1.35}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+    button{appearance:none;border:1px solid var(--line);background: rgba(255,255,255,.03);
+      color:var(--text);padding:8px 10px;border-radius:12px;cursor:pointer;font-size:12px}
+    button.primary{background: rgba(122,162,255,.15); border-color: rgba(122,162,255,.35);}
+    .content{padding:14px 16px 16px}
+    .panel{background: linear-gradient(180deg, rgba(255,255,255,.02), transparent 22%), var(--panel2);
+      border:1px solid var(--line);border-radius:14px;padding:12px;min-width:320px}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    .hint{color:var(--muted);font-size:12px;line-height:1.35}
+    .kpi{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+    .pill{font-size:12px;border:1px solid var(--line);padding:6px 10px;border-radius:999px;
+      background: rgba(255,255,255,.02);color: var(--muted);}
+    .pill strong{color:var(--text);font-weight:900}
+    .bar{height:10px;border-radius:999px;background: rgba(255,255,255,.06);overflow:hidden}
+    .bar>div{height:100%;width:0%;background: linear-gradient(90deg, rgba(122,162,255,.95), rgba(53,208,127,.95));}
+    .list{margin:10px 0 0;padding:0;list-style:none;max-height:420px;overflow:auto;
+      border-radius:12px;border:1px solid var(--line);background: rgba(0,0,0,.12)}
+    .item{display:flex;gap:10px;align-items:flex-start;padding:10px;border-top:1px solid rgba(255,255,255,.06)}
+    .item:first-child{border-top:none}
+    .item input{width:16px;height:16px;margin-top:2px;accent-color: var(--good)}
+    .label{flex:1;font-size:13px;line-height:1.35;cursor:pointer}
+    .label .muted{color:var(--muted)}
+    .gridWrap{margin-top:10px;border-radius:12px;border:1px solid var(--line);background: rgba(0,0,0,.12);padding:10px}
+    .gridControls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px}
+    .grid{--cols:10;display:grid;gap:6px;grid-template-columns: repeat(var(--cols), var(--cell));}
+    .grid.rowMode{grid-auto-flow: column;grid-auto-columns: var(--cell);grid-template-columns:none;overflow-x:auto;padding-bottom:6px}
+    .cell{width:var(--cell);height:var(--cell);border-radius:4px;background: rgba(255,255,255,.08);
+      border:1px solid rgba(255,255,255,.06);cursor:pointer}
+    .cell.done{background: rgba(53,208,127,.85);border-color: rgba(53,208,127,.55)}
+    .hidden{display:none!important}
+
+    /* modal */
+    .modalBackdrop{position:fixed;inset:0;background: rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:9999}
+    .modal{width:min(520px,100%);background: var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+    .modalHead{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:center}
+    .modalBody{padding:12px 14px}
+    .field{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+    .field label{font-size:12px;color:var(--muted)}
+    .field input{padding:9px 10px;border-radius:12px;border:1px solid var(--line);background: rgba(255,255,255,.03);color: var(--text);outline:none}
+    .modalFoot{padding:12px 14px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <div>
+          <h1 id="title">100 коробок — Notion Sync</h1>
+          <div class="sub" id="subtitle">Синхронизация с Notion (таблица). view=list|grid|both</div>
+        </div>
+        <div class="actions">
+          <button id="btnRefresh" class="primary">Обновить</button>
+        </div>
+      </div>
+
+      <div class="content">
+        <div class="panel" style="margin-bottom:12px">
+          <div class="kpi">
+            <div class="pill">Выполнено: <strong id="doneCount">0</strong>/<span id="totalCount">0</span></div>
+            <div class="pill">Процент: <strong id="percent">0%</strong></div>
+            <div class="pill">Статус: <strong id="status">—</strong></div>
+          </div>
+          <div class="bar"><div id="barFill"></div></div>
+          <div style="height:10px"></div>
+          <div class="hint" id="help"></div>
+        </div>
+
+        <div class="row">
+          <div class="panel" id="listView">
+            <div class="hint">Сделки (чекбоксы). Клик по строке → редактирование.</div>
+            <ul class="list" id="list"></ul>
+          </div>
+
+          <div class="panel" id="gridView">
+            <div class="hint">“GitHub-style” квадратики (без названий). Клик → toggle.</div>
+            <div class="gridWrap">
+              <div class="gridControls">
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button id="btnGrid10" class="primary">10×10</button>
+                  <button id="btnGridRow">В ряд</button>
+                </div>
+                <div class="pill">Наведи на квадратик</div>
+              </div>
+              <div class="grid" id="grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modalBackdrop" id="backdrop">
+    <div class="modal">
+      <div class="modalHead">
+        <strong id="modalTitle">Редактировать</strong>
+        <button id="btnClose">Закрыть</button>
+      </div>
+      <div class="modalBody">
+        <div class="field"><label>Название</label><input id="fTitle" /></div>
+        <div class="field"><label>Дата</label><input id="fDate" type="date" /></div>
+        <div class="field"><label>ID сделки</label><input id="fId" /></div>
+      </div>
+      <div class="modalFoot">
+        <button id="btnSave" class="primary">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const view = (params.get('view') || 'both').toLowerCase();
+    const API = '/.netlify/functions/boxes';
+
+    const $ = (id) => document.getElementById(id);
+
+    let boxes = [];      // {pageId, idx, title, date, tradeId, done}
+    let editIndex = null;
+    let gridMode = '10x10';
+    let syncing = false;
+
+    // очередь апдейтов, чтобы не ловить 429 при быстром кликанье
+    const queue = [];
+    let queueBusy = false;
+
+    function setStatus(s){ $('status').textContent = s; }
+
+    function fmtDate(iso){
+      if(!iso) return '';
+      const [y,m,d] = iso.split('-');
+      if(!y||!m||!d) return '';
+      return `${d}.${m}.${y}`;
+    }
+
+    function boxLabel(i){
+      const b = boxes[i];
+      const date = fmtDate(b.date);
+      const id = (b.tradeId || '').trim();
+      let base = `${b.title || `Сделка ${b.idx}`}`;
+      const parts = [];
+      if(date) parts.push(date);
+      if(id) parts.push(`(${id})`);
+      if(parts.length) return `${base}, ${parts.join(' ')}`;
+      return `${base}, <span class="muted">дата/ID не заполнены</span>`;
+    }
+
+    function compute(){
+      const done = boxes.reduce((a,b)=>a+(b.done?1:0),0);
+      const total = boxes.length;
+      const pct = total ? Math.round(done/total*100) : 0;
+      return {done,total,pct};
+    }
+
+    function renderProgress(){
+      const {done,total,pct} = compute();
+      $('doneCount').textContent = done;
+      $('totalCount').textContent = total;
+      $('percent').textContent = `${pct}%`;
+      $('barFill').style.width = `${pct}%`;
+      $('title').textContent = `100 коробок — Notion Sync`;
+    }
+
+    function renderList(){
+      const ul = $('list');
+      ul.innerHTML = '';
+      boxes.forEach((b,i)=>{
+        const li = document.createElement('li');
+        li.className = 'item';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !!b.done;
+        cb.addEventListener('change', ()=>{
+          const next = cb.checked;
+          b.done = next;
+          renderAll();
+          enqueueUpdate(b.pageId, { done: next }, () => { cb.checked = next; }, () => { b.done = !next; cb.checked = b.done; renderAll(); });
+        });
+
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.innerHTML = boxLabel(i);
+        label.addEventListener('click', ()=>openEdit(i));
+
+        li.appendChild(cb);
+        li.appendChild(label);
+        ul.appendChild(li);
+        });
+    }
+
+    function applyGridMode(){
+      const grid = $('grid');
+      if(gridMode === 'row'){
+        grid.classList.add('rowMode');
+      } else {
+        grid.classList.remove('rowMode');
+      }
+      $('btnGrid10').classList.toggle('primary', gridMode === '10x10');
+      $('btnGridRow').classList.toggle('primary', gridMode === 'row');
+    }
+
+    function renderGrid(){
+      const grid = $('grid');
+      grid.innerHTML = '';
+      boxes.forEach((b,i)=>{
+        const c = document.createElement('div');
+        c.className = 'cell' + (b.done ? ' done' : '');
+        c.title = boxLabel(i).replace(/<[^>]+>/g,'');
+        c.addEventListener('click', ()=>{
+          const next = !b.done;
+          b.done = next;
+          renderAll();
+          enqueueUpdate(b.pageId, { done: next }, null, () => { b.done = !next; renderAll(); });
+        });
+        grid.appendChild(c);
+      });
+      applyGridMode();
+    }
+
+    function renderAll(){
+      renderProgress();
+      if(view === 'list' || view === 'both') renderList();
+      if(view === 'grid' || view === 'both') renderGrid();
+    }
+
+    function applyView(){
+      $('listView').classList.toggle('hidden', !(view === 'list' || view === 'both'));
+      $('gridView').classList.toggle('hidden', !(view === 'grid' || view === 'both'));
+      $('subtitle').textContent = `view=${view}. Всё хранится в Notion Database.`;
+      $('help').innerHTML =
+        `Если список пустой — значит база Notion ещё не заполнена 100 строками (сделай импорт CSV).`;
+    }
+
+    async function fetchBoxes(){
+      if(syncing) return;
+      syncing = true;
+      setStatus('синхронизация…');
+      try{
+        const res = await fetch(API, { method:'GET' });
+        const data = await res.json();
+        if(!data.ok) throw new Error(data.error || 'Ошибка API');
+        boxes = (data.boxes || []).sort((a,b)=>a.idx-b.idx);
+        setStatus('ok');
+        renderAll();
+      }catch(e){
+        setStatus('ошибка');
+        console.warn(e);
+      }finally{
+        syncing = false;
+      }
+    }
+
+    function enqueueUpdate(pageId, patch, onOk, onFail){
+      queue.push({pageId, patch, onOk, onFail});
+      processQueue();
+    }
+
+    async function processQueue(){
+      if(queueBusy) return;
+      queueBusy = true;
+      while(queue.length){
+        const job = queue.shift();
+        try{
+          setStatus('запись…');
+          const res = await fetch(API, {
+            method:'PATCH',
+            headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ pageId: job.pageId, ...job.patch })
+          });
+          const data = await res.json();
+          if(!data.ok) throw new Error(data.error || 'Ошибка записи');
+
+          // обновим локально “истину” из ответа (на всякий)
+          const updated = data.box;
+          const i = boxes.findIndex(x => x.pageId === updated.pageId);
+          if(i >= 0) boxes[i] = updated;
+
+          job.onOk && job.onOk();
+          setStatus('ok');
+        }catch(e){
+          job.onFail && job.onFail();
+          setStatus('ошибка');
+          console.warn(e);
+        }
+        // небольшой лимитер, чтобы не словить rate limit
+        await new Promise(r=>setTimeout(r, 350));
+      }
+      queueBusy = false;
+    }
+
+    // modal
+    function openEdit(i){
+      editIndex = i;
+      const b = boxes[i];
+      $('modalTitle').textContent = `Редактировать: Сделка ${b.idx}`;
+      $('fTitle').value = b.title || '';
+      $('fDate').value = b.date || '';
+      $('fId').value = b.tradeId || '';
+      $('backdrop').style.display = 'flex';
+      $('fTitle').focus();
+    }
+    function closeEdit(){ $('backdrop').style.display='none'; editIndex=null; }
+    function saveEdit(){
+      if(editIndex==null) return;
+      const b = boxes[editIndex];
+      const next = {
+        title: $('fTitle').value.trim() || `Сделка ${b.idx}`,
+        date: $('fDate').value || "",
+        tradeId: $('fId').value.trim() || ""
+      };
+      // оптимистично
+      b.title = next.title; b.date = next.date; b.tradeId = next.tradeId;
+      renderAll();
+      enqueueUpdate(b.pageId, next, null, () => fetchBoxes());
+      closeEdit();
+    }
+
+    $('btnRefresh').addEventListener('click', fetchBoxes);
+    $('btnGrid10').addEventListener('click', ()=>{gridMode='10x10'; renderGrid();});
+    $('btnGridRow').addEventListener('click', ()=>{gridMode='row'; renderGrid();});
+    $('btnClose').addEventListener('click', closeEdit);
+    $('btnSave').addEventListener('click', saveEdit);
+    $('backdrop').addEventListener('click', (e)=>{ if(e.target === $('backdrop')) closeEdit(); });
+    document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeEdit(); if(e.key==='Enter' && $('backdrop').style.display==='flex') saveEdit(); });
+
+    applyView();
+    fetchBoxes();
+    // авто-обновление раз в минуту
+    setInterval(fetchBoxes, 60000);
+  </script>
+</body>
+</html>
