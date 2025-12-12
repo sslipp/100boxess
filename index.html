@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>100 коробок — синхронизация с Notion</title>
+  <title>100 коробок — Notion Sync</title>
   <style>
     :root{
       --bg:#0b0d12; --panel:#111522; --panel2:#0f1320;
@@ -67,6 +67,35 @@
     .field label{font-size:12px;color:var(--muted)}
     .field input{padding:9px 10px;border-radius:12px;border:1px solid var(--line);background: rgba(255,255,255,.03);color: var(--text);outline:none}
     .modalFoot{padding:12px 14px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+
+    /* === ПРОЗРАЧНЫЙ РЕЖИМ (как PNG, но интерактивный) === */
+    html, body { background: transparent; }
+    html.transparent body{
+      background: transparent !important;
+    }
+    html.transparent .wrap{
+      margin: 0 !important;
+      padding: 0 !important;
+      max-width: none !important;
+    }
+    html.transparent .card{
+      background: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+    html.transparent .top{
+      background: transparent !important;
+      border-bottom: 0 !important;
+      padding: 0 0 10px 0 !important;
+    }
+    html.transparent .content{
+      padding: 0 !important;
+    }
+
+    /* minimal: прячем верх (меню+прогресс) */
+    html.minimal .top{ display:none !important; }
+    html.minimal #progressPanel{ display:none !important; }
   </style>
 </head>
 <body>
@@ -83,7 +112,7 @@
       </div>
 
       <div class="content">
-        <div class="panel" style="margin-bottom:12px">
+        <div class="panel" id="progressPanel" style="margin-bottom:12px">
           <div class="kpi">
             <div class="pill">Выполнено: <strong id="doneCount">0</strong>/<span id="totalCount">0</span></div>
             <div class="pill">Процент: <strong id="percent">0%</strong></div>
@@ -139,8 +168,14 @@
   <script>
     const params = new URLSearchParams(location.search);
     const view = (params.get('view') || 'both').toLowerCase();
-    const API = '/.netlify/functions/boxes';
 
+    // прозрачный/минимальный режим
+    const transparent = params.get('transparent') === '1';
+    const minimal = params.get('minimal') === '1';
+    if (transparent) document.documentElement.classList.add('transparent');
+    if (minimal) document.documentElement.classList.add('minimal');
+
+    const API = '/.netlify/functions/boxes';
     const $ = (id) => document.getElementById(id);
 
     let boxes = [];      // {pageId, idx, title, date, tradeId, done}
@@ -203,7 +238,12 @@
           const next = cb.checked;
           b.done = next;
           renderAll();
-          enqueueUpdate(b.pageId, { done: next }, () => { cb.checked = next; }, () => { b.done = !next; cb.checked = b.done; renderAll(); });
+          enqueueUpdate(
+            b.pageId,
+            { done: next },
+            () => { cb.checked = next; },
+            () => { b.done = !next; cb.checked = b.done; renderAll(); }
+          );
         });
 
         const label = document.createElement('div');
@@ -214,7 +254,7 @@
         li.appendChild(cb);
         li.appendChild(label);
         ul.appendChild(li);
-        });
+      });
     }
 
     function applyGridMode(){
@@ -239,7 +279,12 @@
           const next = !b.done;
           b.done = next;
           renderAll();
-          enqueueUpdate(b.pageId, { done: next }, null, () => { b.done = !next; renderAll(); });
+          enqueueUpdate(
+            b.pageId,
+            { done: next },
+            null,
+            () => { b.done = !next; renderAll(); }
+          );
         });
         grid.appendChild(c);
       });
@@ -257,7 +302,7 @@
       $('gridView').classList.toggle('hidden', !(view === 'grid' || view === 'both'));
       $('subtitle').textContent = `view=${view}. Всё хранится в Notion Database.`;
       $('help').innerHTML =
-        `Если список пустой — значит база Notion ещё не заполнена 100 строками (сделай импорт CSV).`;
+        `Если список пустой — значит база Notion ещё не заполнена строками или выбран не тот data source.`;
     }
 
     async function fetchBoxes(){
@@ -268,7 +313,7 @@
         const res = await fetch(API, { method:'GET' });
         const data = await res.json();
         if(!data.ok) throw new Error(data.error || 'Ошибка API');
-        boxes = (data.boxes || []).sort((a,b)=>a.idx-b.idx);
+        boxes = (data.boxes || []).sort((a,b) => a.idx - b.idx);
         setStatus('ok');
         renderAll();
       }catch(e){
@@ -299,7 +344,6 @@
           const data = await res.json();
           if(!data.ok) throw new Error(data.error || 'Ошибка записи');
 
-          // обновим локально “истину” из ответа (на всякий)
           const updated = data.box;
           const i = boxes.findIndex(x => x.pageId === updated.pageId);
           if(i >= 0) boxes[i] = updated;
@@ -311,7 +355,6 @@
           setStatus('ошибка');
           console.warn(e);
         }
-        // небольшой лимитер, чтобы не словить rate limit
         await new Promise(r=>setTimeout(r, 350));
       }
       queueBusy = false;
@@ -337,7 +380,6 @@
         date: $('fDate').value || "",
         tradeId: $('fId').value.trim() || ""
       };
-      // оптимистично
       b.title = next.title; b.date = next.date; b.tradeId = next.tradeId;
       renderAll();
       enqueueUpdate(b.pageId, next, null, () => fetchBoxes());
@@ -350,11 +392,13 @@
     $('btnClose').addEventListener('click', closeEdit);
     $('btnSave').addEventListener('click', saveEdit);
     $('backdrop').addEventListener('click', (e)=>{ if(e.target === $('backdrop')) closeEdit(); });
-    document.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeEdit(); if(e.key==='Enter' && $('backdrop').style.display==='flex') saveEdit(); });
+    document.addEventListener('keydown', (e)=>{
+      if(e.key==='Escape') closeEdit();
+      if(e.key==='Enter' && $('backdrop').style.display==='flex') saveEdit();
+    });
 
     applyView();
     fetchBoxes();
-    // авто-обновление раз в минуту
     setInterval(fetchBoxes, 60000);
   </script>
 </body>
